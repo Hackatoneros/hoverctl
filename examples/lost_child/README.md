@@ -32,7 +32,7 @@ machine: `.gitignore` keeps them out of git. Fly and film people only with their
 follow your local drone and privacy rules.
 
 The face identification core in `identify/` (faces, people, search, live, survey) is by Liam
-(`@liiiaamm`); the mission, the body, pad and robot models and the landing are by Rodrigo
+Esgueva (`@liiiaamm`); the mission, the body, pad and robot models and the landing are by Rodrigo
 Sagastegui.
 
 # identify: recognise the child in the drone video

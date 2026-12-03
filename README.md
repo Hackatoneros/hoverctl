@@ -229,10 +229,15 @@ parents. The mission code is in [examples/lost_child](examples/lost_child/README
   autopilot, simulator, cockpit, patrols, the mission.
 - **[Andrés Gil Vicente](https://github.com/andresgilvicente)**: the first camera patrol and the
   front-distance measurement, the app-traffic capture tools, Docker, Windows support.
-- **Liam** ([@liiiaamm](https://github.com/liiiaamm)): face identification in the lost-child
+- **[Liam Esgueva](https://github.com/liiiaamm)**: face identification in the lost-child
   example.
 
-Thanks to the rest of the team and to the hackathon's organisers.
+And the rest of the hackathon team, who built the robot side and everything around it:
+**Guillermo Ruiz de Azúa** ([@gra1111](https://github.com/gra1111)),
+**Gregorio Orlando** ([@GRINGOLOCO7](https://github.com/GRINGOLOCO7)) and
+**Jorge Carnicero** ([@jorgecarnicero](https://github.com/jorgecarnicero)).
+
+Thanks to the hackathon's organisers.
 
 ## Contributing
 
