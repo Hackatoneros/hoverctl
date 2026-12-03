@@ -1,0 +1,74 @@
+[project]
+name = "hoverctl"
+version = "0.1.0"
+description = "Unofficial Python SDK, autopilot and web cockpit for the HoverAir X1 drone"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [
+    { name = "Rodrigo Sagastegui" },
+    { name = "Andrés Gil Vicente" },
+]
+keywords = ["drone", "hoverair", "x1", "robotics", "bluetooth", "reverse-engineering", "sdk"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering",
+]
+# The link itself is standard library only; bleak is the Bluetooth client, numpy the video yaw.
+dependencies = [
+    "bleak>=0.22",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+# floor-plan plots of the simulated patrols, the yaw calibration
+plot = ["pillow>=10"]
+# camera patrols on the real drone: Depth Anything V2 reads the distance to the wall ahead
+depth = ["pillow>=10", "torch>=2.2", "transformers>=4.45", "av>=12"]
+# examples/lost_child: faces, people, landing pad (OpenCV Zoo models)
+identify = ["opencv-contrib-python-headless>=4.10"]
+
+[project.scripts]
+hoverctl = "hoverctl.cli:main"
+
+[project.urls]
+Repository = "https://github.com/rorosaga/hoverctl"
+Issues = "https://github.com/rorosaga/hoverctl/issues"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hoverctl"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.6",
+    "pytest>=8",
+    "pre-commit>=4",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/make_art.py" = ["E501"]  # SVG markup reads better on one line per element
+
+[tool.ruff.lint.isort]
+known-first-party = ["hoverctl", "examples"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

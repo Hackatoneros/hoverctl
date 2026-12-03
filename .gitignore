@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# Your drone's settings
+.env
+.env.*
+!.env.example
+
+# What flights and captures produce: video of real people, logs with account details
+recordings/
+captures/
+*.udp
+*.mp4
+*.logcat
+*.log
+
+# Face and body references for the lost-child example (personal data) and model weights
+examples/lost_child/identify/people/*
+!examples/lost_child/identify/people/.gitkeep
+examples/lost_child/identify/models/
+examples/lost_child/identify/base/
+examples/lost_child/identify/body/
+examples/lost_child/identify/robot/
+*.onnx
+*.pt
+*.pth
+*.safetensors
+*.ply
+*.registration.json
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
