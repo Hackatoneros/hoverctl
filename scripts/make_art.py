@@ -1,11 +1,13 @@
 """Draw the README's vector art (docs/assets/*.svg): `uv run python scripts/make_art.py`.
 
-Line art in the cockpit's palette. The drawings are our own sketches of an X1, not product
-photos. Animations are SMIL, so they loop where GitHub shows the file as an image.
+Line art in the cockpit's palette. The drone is our own wireframe model (x1_wire.py), not a
+product photo. Animations are SMIL, so they loop where GitHub shows the file as an image.
 """
 
-import math
 from pathlib import Path
+
+import x1_wire
+from x1_wire import View
 
 ASSETS = Path(__file__).resolve().parent.parent / "docs" / "assets"
 BG, PANEL, INK, MUTED, FAINT, RULE, RED = (
@@ -19,9 +21,17 @@ BG, PANEL, INK, MUTED, FAINT, RULE, RED = (
 )
 MONO = "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace"
 SANS = "-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
-STROKE = 'fill="none" stroke-width="1.3" vector-effect="non-scaling-stroke"'
-PROPS = [(-92, -38), (-92, 38), (92, -38), (92, 38)]  # top view, +y toward the camera end
-SQUASH, TURN_DEG, THICKNESS = 0.46, -24, 10
+# Wireframe strokes, back to front: (colour, width, opacity).
+WIRE = {
+    "detail": (FAINT, 0.9, 1.0),
+    "frame": (MUTED, 1.0, 0.95),
+    "rim": (INK, 1.5, 1.0),
+    "accent": (RED, 1.7, 1.0),
+    "blade": (INK, 2.2, 0.9),
+}
+STILL_YAW_DEG = -35.0  # the three-quarter view of the still pictures
+STILL_BLADES_DEG = [20.0, 75.0, 130.0, 50.0]
+GOLDEN_ANGLE_DEG = 137.5  # per frame, so the turning blades never seem to stand still
 
 
 def style() -> str:
@@ -31,76 +41,58 @@ def style() -> str:
     )
 
 
-def drone_top(spin: bool, highlight: str = "") -> str:
-    """The X1 from above: two prop cages, the body between them, the camera at the front."""
-    parts = []
-    for side in (-1, 1):
-        x = -152 if side < 0 else 34
-        parts.append(
-            f'<rect x="{x}" y="-80" width="118" height="160" rx="18" fill="{PANEL}" stroke="{INK}" {STROKE[12:]}/>'
-        )
-        parts.append(
-            f'<rect x="{x + 7}" y="-73" width="104" height="146" rx="12" fill="url(#mesh)" stroke="{FAINT}" {STROKE[12:]}/>'
-        )
-    for cx, cy in PROPS:
-        spin_tag = (
-            f'<animateTransform attributeName="transform" type="rotate" from="0 {cx} {cy}" '
-            f'to="360 {cx} {cy}" dur="0.42s" repeatCount="indefinite"/>'
-            if spin
-            else ""
-        )
-        parts.append(f'<circle cx="{cx}" cy="{cy}" r="35" stroke="{MUTED}" {STROKE}/>')
-        parts.append(
-            f'<g transform="rotate(35 {cx} {cy})"><ellipse cx="{cx}" cy="{cy}" rx="33" ry="4.5" '
-            f'fill="{INK}" fill-opacity=".85"/>{spin_tag}</g>'
-        )
-        if spin:  # the blur of a turning prop
-            parts.append(f'<circle cx="{cx}" cy="{cy}" r="33" fill="{INK}" fill-opacity=".07"/>')
-        parts.append(
-            f'<circle cx="{cx}" cy="{cy}" r="5" fill="{PANEL}" stroke="{INK}" {STROKE[12:]}/>'
-        )
-    # body, battery hatch, buttons, camera
-    parts.append(
-        f'<rect x="-34" y="-88" width="68" height="176" rx="15" fill="{PANEL}" stroke="{INK}" {STROKE[12:]}/>'
+def wire_path(name: str, data: str, animation: str = "", scale: float = 1.0) -> str:
+    colour, width, opacity = WIRE[name]
+    return (
+        f'<path d="{data}" fill="none" stroke="{colour}" stroke-width="{width * scale:.2f}" '
+        f'stroke-opacity="{opacity}" stroke-linejoin="round" stroke-linecap="round">{animation}</path>'
     )
-    parts.append(f'<rect x="-22" y="-74" width="44" height="46" rx="6" stroke="{FAINT}" {STROKE}/>')
-    power = RED if highlight == "power" else INK
-    mode = RED if highlight == "mode" else INK
-    parts.append(
-        f'<circle cx="0" cy="-4" r="9" stroke="{power}" {STROKE}/><circle cx="0" cy="-4" r="3" fill="{power}"/>'
-    )
-    parts.append(f'<circle cx="0" cy="26" r="7" stroke="{mode}" {STROKE}/>')
-    for i in range(4):
-        parts.append(f'<circle cx="{-12 + i * 8}" cy="48" r="1.6" fill="{MUTED}"/>')
-    parts.append(
-        f'<rect x="-17" y="80" width="34" height="30" rx="7" fill="{PANEL}" stroke="{INK}" {STROKE[12:]}/>'
-    )
-    parts.append(
-        f'<circle cx="0" cy="97" r="7" fill="{BG}" stroke="{INK}" {STROKE[12:]}/><circle cx="0" cy="97" r="2.5" fill="{RED}"/>'
-    )
-    return "".join(parts)
 
 
-def drone(cx: float, cy: float, scale: float = 1.0, spin: bool = True, highlight: str = "") -> str:
-    """The X1 seen from the front and above, hovering at (cx, cy)."""
-    project = f"scale({scale} {scale * SQUASH}) rotate({TURN_DEG})"
-    underside = (
-        f'<g transform="translate(0 {THICKNESS * scale}) {project}" opacity=".55">'
-        f'<rect x="-152" y="-80" width="118" height="160" rx="18" stroke="{FAINT}" {STROKE}/>'
-        f'<rect x="34" y="-80" width="118" height="160" rx="18" stroke="{FAINT}" {STROKE}/>'
-        f'<rect x="-34" y="-88" width="68" height="176" rx="15" stroke="{FAINT}" {STROKE}/></g>'
+def wire_still(view: View, highlight: str = "", weight: float = 1.0) -> str:
+    """The X1 as a still wireframe, seen from the front right."""
+    shapes = x1_wire.model(highlight) + x1_wire.blades(STILL_BLADES_DEG)
+    return "".join(
+        wire_path(name, x1_wire.path_data(shapes, name, STILL_YAW_DEG, view), scale=weight)
+        for name in WIRE
     )
-    return f'<g transform="translate({cx} {cy})">{underside}<g transform="{project}">{drone_top(spin, highlight)}</g></g>'
+
+
+def wire_turntable(view: View, seconds: float, keyframes: int = 36, blade_frames: int = 168) -> str:
+    """The X1 turning once around in `seconds`, its props spinning."""
+    shapes, out = x1_wire.model(), []
+    for name in ("detail", "frame", "rim", "accent"):
+        frames = [
+            x1_wire.path_data(shapes, name, STILL_YAW_DEG + 360 * step / keyframes, view)
+            for step in range(keyframes + 1)
+        ]
+        animation = (
+            f'<animate attributeName="d" dur="{seconds}s" repeatCount="indefinite" '
+            f'values="{";".join(frames)}"/>'
+        )
+        out.append(wire_path(name, frames[0], animation))
+    frames = []
+    for step in range(blade_frames):
+        angles = [phase + GOLDEN_ANGLE_DEG * step for phase in STILL_BLADES_DEG]
+        yaw = STILL_YAW_DEG + 360 * step / blade_frames
+        frames.append(x1_wire.path_data(x1_wire.blades(angles), "blade", yaw, view))
+    animation = (
+        f'<animate attributeName="d" dur="{seconds}s" repeatCount="indefinite" '
+        f'calcMode="discrete" values="{";".join(frames)}"/>'
+    )
+    out.append(wire_path("blade", frames[0], animation))
+    return "".join(out)
+
+
+def anchor(view: View, point: x1_wire.Point) -> tuple[float, float]:
+    """Where a point of the model lands in a still picture."""
+    return x1_wire.project(point, STILL_YAW_DEG, view)
 
 
 def defs() -> str:
     return (
-        f'<defs><pattern id="mesh" width="11" height="11" patternUnits="userSpaceOnUse">'
-        f'<path d="M11 0H0V11" fill="none" stroke="{RULE}" stroke-width="1"/></pattern>'
-        f'<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{BG}"/>'
-        f'<stop offset="1" stop-color="{BG}" stop-opacity="0"/></linearGradient>'
-        f'<linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{INK}" stop-opacity=".16"/>'
-        f'<stop offset="1" stop-color="{INK}" stop-opacity="0"/></linearGradient></defs>'
+        f'<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{PANEL}"/>'
+        f'<stop offset="1" stop-color="{PANEL}" stop-opacity="0"/></linearGradient></defs>'
     )
 
 
@@ -122,14 +114,13 @@ def floor(left: float, right: float, horizon: float, bottom: float, vanish_x: fl
             f'<animate attributeName="stroke-opacity" values="{shade}" dur="{duration}s" repeatCount="indefinite"/></line>'
         )
     for column in range(-9, 10):
-        x_bottom = vanish_x + column * 150
         colour, opacity = (RED, 0.9) if column == 0 else (FAINT, 0.55)
         lines.append(
-            f'<line x1="{vanish_x + column * 6}" y1="{horizon}" x2="{x_bottom}" y2="{bottom}" '
+            f'<line x1="{vanish_x + column * 6}" y1="{horizon}" x2="{vanish_x + column * 150}" y2="{bottom}" '
             f'stroke="{colour}" stroke-opacity="{opacity}" stroke-width="1"/>'
         )
     return (
-        f'<g clip-path="url(#floor-clip)">{"".join(lines)}'
+        f'<g clip-path="url(#stage-clip)">{"".join(lines)}'
         f'<rect x="{left}" y="{horizon}" width="{right - left}" height="{depth * 0.35}" fill="url(#fade)"/></g>'
     )
 
@@ -158,19 +149,16 @@ def chips(x: float, y: float, items: list[tuple[str, str]]) -> str:
 def hero() -> str:
     width, height, top = 1280, 520, 46
     bob = 'calcMode="spline" keyTimes="0;0.5;1" keySplines=".45 0 .55 1;.45 0 .55 1" dur="3.6s" repeatCount="indefinite"'
-    dx, dy = 905, 232
+    view = View(cx=900, cy=252, scale=1.38, elevation_deg=30)
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" '
         f'aria-label="hoverctl: fly the HoverAir X1 from your laptop">{style()}{defs()}'
-        f'<clipPath id="floor-clip"><rect x="1" y="{top}" width="{width - 2}" height="{height - top - 43}"/></clipPath>'
+        f'<clipPath id="stage-clip"><rect x="17" y="{16 + top}" width="{width - 34}" height="{height - 32 - top - 42}"/></clipPath>'
         f'<rect width="{width}" height="{height}" fill="{BG}"/>'
         f'<rect x="16" y="16" width="{width - 32}" height="{height - 32}" fill="{PANEL}" stroke="{INK}"/>'
-        + floor(17, width - 17, 250, height - 58, dx).replace(
-            "url(#floor-clip)", "url(#stage-clip)"
-        )
-        + f'<clipPath id="stage-clip"><rect x="17" y="{16 + top}" width="{width - 34}" height="{height - 32 - top - 42}"/></clipPath>'
+        + floor(17, width - 17, 262, height - 58, view.cx)
         # top bar, like the cockpit's
-        f'<line x1="16" y1="{16 + top}" x2="{width - 16}" y2="{16 + top}" stroke="{INK}"/>'
+        + f'<line x1="16" y1="{16 + top}" x2="{width - 16}" y2="{16 + top}" stroke="{INK}"/>'
         f'<text x="38" y="45" class="mono" font-size="13" font-weight="600" fill="{INK}" style="letter-spacing:.16em">hoverctl</text>'
         f'<text x="134" y="45" class="mono" font-size="11" fill="{FAINT}">HoverAir X1</text>'
         f'<line x1="240" y1="16" x2="240" y2="{16 + top}" stroke="{INK}"/>'
@@ -186,15 +174,14 @@ def hero() -> str:
         f'<text x="66" y="312" class="mono" font-size="11.5" fill="{MUTED}">Autopilot · simulator · HTTP API</text>'
         f'<text x="66" y="334" class="mono" font-size="11.5" fill="{MUTED}">Optional web cockpit</text>'
         f'<rect x="50" y="279" width="2" height="60" fill="{RED}"/>'
-        # the drone: shadow on the floor, camera beam, and the X1 itself bobbing
-        f'<ellipse cx="{dx}" cy="408" rx="120" ry="15" fill="#000" fill-opacity=".55">'
-        f'<animate attributeName="rx" values="120;104;120" {bob}/><animate attributeName="fill-opacity" values=".55;.4;.55" {bob}/></ellipse>'
+        # the drone: its shadow on the floor, and the wireframe turning as it bobs
+        f'<ellipse cx="{view.cx}" cy="424" rx="170" ry="18" fill="#000" fill-opacity=".55">'
+        f'<animate attributeName="rx" values="170;152;170" {bob}/><animate attributeName="fill-opacity" values=".55;.4;.55" {bob}/></ellipse>'
         f'<g><animateTransform attributeName="transform" type="translate" values="0 0;0 -12;0 0" {bob}/>'
-        f'<path d="M{dx - 12} {dy + 46} L{dx - 150} 430 L{dx + 60} 430 Z" fill="url(#beam)"/>'
-        + drone(dx, dy)
-        + f'<path d="M{dx + 162} {dy - 40} h44" stroke="{FAINT}"/>'
-        f'<text x="{dx + 212}" y="{dy - 36}" class="mono" font-size="10.5" fill="{MUTED}">alt <tspan fill="{INK}">2.50 m</tspan></text>'
-        f'<text x="{dx + 212}" y="{dy - 18}" class="mono" font-size="10.5" fill="{MUTED}">tilt <tspan fill="{INK}">−30°</tspan></text></g>'
+        + wire_turntable(view, seconds=18)
+        + "</g>"
+        f'<text x="{width - 38}" y="98" text-anchor="end" class="mono" font-size="10.5" fill="{MUTED}">alt <tspan fill="{INK}">2.50 m</tspan></text>'
+        f'<text x="{width - 38}" y="116" text-anchor="end" class="mono" font-size="10.5" fill="{MUTED}">tilt <tspan fill="{INK}">−30°</tspan></text>'
         # bottom strip
         f'<line x1="16" y1="{height - 58}" x2="{width - 16}" y2="{height - 58}" stroke="{INK}"/>'
         f'<rect x="17" y="{height - 57}" width="{width - 34}" height="40" fill="{PANEL}"/>'
@@ -207,47 +194,54 @@ def hero() -> str:
 
 
 def callout(
-    x: float, y: float, to_x: float, to_y: float, title: str, note: str, anchor: str = "start"
+    x: float,
+    y: float,
+    to: tuple[float, float],
+    title: str,
+    note: str,
+    side: str = "start",
+    size: float = 1.0,
 ) -> str:
+    text_x = x + (8 if side == "start" else -8) * size
     return (
-        f'<path d="M{to_x} {to_y} L{x} {y}" stroke="{FAINT}"/><circle cx="{to_x}" cy="{to_y}" r="2.5" fill="{INK}"/>'
-        f'<text x="{x + (8 if anchor == "start" else -8)}" y="{y - 2}" text-anchor="{anchor}" class="mono" font-size="11" fill="{INK}">{title}</text>'
-        f'<text x="{x + (8 if anchor == "start" else -8)}" y="{y + 15}" text-anchor="{anchor}" class="sans" font-size="12.5" fill="{MUTED}">{note}</text>'
+        f'<path d="M{to[0]:.1f} {to[1]:.1f} L{x} {y}" stroke="{FAINT}"/><circle cx="{to[0]:.1f}" cy="{to[1]:.1f}" r="{2.5 * size}" fill="{INK}"/>'
+        f'<text x="{text_x}" y="{y - 2}" text-anchor="{side}" class="mono" font-size="{11.5 * size}" fill="{INK}">{title}</text>'
+        f'<text x="{text_x}" y="{y + 17 * size}" text-anchor="{side}" class="sans" font-size="{13.5 * size}" fill="{MUTED}">{note}</text>'
     )
 
 
-def frame(width: int, height: int, label: str, body: str) -> str:
+def frame(width: int, height: int, label: str, body: str, label_size: float = 11) -> str:
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-label="{label}">'
-        f'{style()}{defs()}<rect width="{width}" height="{height}" fill="{BG}"/>'
+        f'{style()}<rect width="{width}" height="{height}" fill="{BG}"/>'
         f'<rect x="12" y="12" width="{width - 24}" height="{height - 24}" fill="{PANEL}" stroke="{INK}"/>'
-        f'<text x="32" y="42" class="mono" font-size="11" fill="{FAINT}">{label}</text>{body}</svg>'
-    )
-
-
-def point(cx: float, cy: float, x: float, y: float, scale: float = 1.0) -> tuple[float, float]:
-    """Where the top-view point (x, y) of drone() lands on the page."""
-    turn = math.radians(TURN_DEG)
-    return (
-        cx + scale * (x * math.cos(turn) - y * math.sin(turn)),
-        cy + scale * SQUASH * (x * math.sin(turn) + y * math.cos(turn)),
+        f'<text x="32" y="{30 + label_size}" class="mono" font-size="{label_size}" fill="{FAINT}">{label}</text>{body}</svg>'
     )
 
 
 def anatomy() -> str:
-    cx, cy, scale = 500, 215, 1.25
-    power, mode = point(cx, cy, 0, -4, scale), point(cx, cy, 0, 26, scale)
-    camera, cage = point(cx, cy, 0, 97, scale), point(cx, cy, -140, -40, scale)
-    prop = point(cx, cy, 92, -38, scale)
+    view = View(cx=520, cy=262, scale=2.05, elevation_deg=38)
+    cage = anchor(view, (-x1_wire.WING_OUTER, -30.0, x1_wire.WING_TOP))
+    prop = anchor(view, (x1_wire.PROP_X, -x1_wire.PROP_Y, x1_wire.HUB_TOP))
+    battery = anchor(view, (0.0, -45.0, x1_wire.BODY_TOP))
     body = (
-        drone(cx, cy, scale, spin=False)
-        + callout(250, 100, *cage, "Prop cages", "Fully enclosed: it folds like a book", "end")
-        + callout(790, 92, *prop, "Four props", "About 125 g with the battery")
-        + callout(790, 196, *power, "Power button", "Hold: on / off. Press: take off")
-        + callout(790, 262, *mode, "Mode button", "Picks the flight mode on the drone")
-        + callout(270, 340, *camera, "Camera", "Tilts from +15° to −90°", "end")
+        wire_still(view, weight=1.15)
+        + callout(262, 104, cage, "Prop cages", "Fully enclosed, fold like a book", "end")
+        + callout(800, 96, prop, "Four props", "About 125 g with the battery")
+        + callout(248, 196, battery, "Battery", "Swappable, at the back", "end")
+        + callout(
+            820, 268, anchor(view, x1_wire.MODE_BUTTON), "Mode button", "Picks the flight mode"
+        )
+        + callout(
+            790,
+            368,
+            anchor(view, x1_wire.POWER_BUTTON),
+            "Power button",
+            "Hold: on / off. Press: take off",
+        )
+        + callout(650, 440, anchor(view, x1_wire.LENS), "Camera", "Tilts from +15° to −90°")
     )
-    return frame(1040, 400, "The drone · HoverAir X1 · our sketch, not a product photo", body)
+    return frame(1040, 490, "The drone · HoverAir X1 · our wireframe, not a product photo", body)
 
 
 def key(x: float, y: float, label: str, held: bool = False, width: float = 34) -> str:
@@ -260,12 +254,8 @@ def key(x: float, y: float, label: str, held: bool = False, width: float = 34) -
 
 def cluster(x: float, y: float, keys: str, title: str, lines: list[str]) -> str:
     up, left, down, right = keys
-    out = (
-        key(x + 38, y, up)
-        + key(x, y + 34, left)
-        + key(x + 38, y + 34, down)
-        + key(x + 76, y + 34, right)
-    )
+    out = key(x + 38, y, up) + key(x, y + 34, left) + key(x + 38, y + 34, down)
+    out += key(x + 76, y + 34, right)
     out += f'<text x="{x}" y="{y - 16}" class="mono" font-size="11" fill="{INK}">{title}</text>'
     for index, line in enumerate(lines):
         out += f'<text x="{x + 132}" y="{y + 14 + index * 19}" class="sans" font-size="12.5" fill="{MUTED}">{line}</text>'
@@ -301,42 +291,30 @@ def keys() -> str:
 
 
 def button_press() -> str:
-    cx, cy = 300, 190
-    px, py = point(cx, cy, 0, -4)
-    ring = (
-        f'<circle cx="{px}" cy="{py}" r="10" fill="none" stroke="{RED}" stroke-width="1.5">'
-        f'<animate attributeName="r" values="8;30" dur="1.6s" repeatCount="indefinite"/>'
-        f'<animate attributeName="stroke-opacity" values="1;0" dur="1.6s" repeatCount="indefinite"/></circle>'
+    """Same shape as the cockpit screenshots (8:5), so it sits beside them at the same size."""
+    view = View(cx=400, cy=206, scale=1.85, elevation_deg=38)
+    button = anchor(view, x1_wire.POWER_BUTTON)
+    pulse = "".join(
+        f'<circle cx="{button[0]:.1f}" cy="{button[1]:.1f}" r="12" fill="none" stroke="{RED}" stroke-width="2.5">'
+        f'<animate attributeName="r" values="10;58" dur="1.8s" begin="{begin}s" repeatCount="indefinite"/>'
+        f'<animate attributeName="stroke-opacity" values="1;0" dur="1.8s" begin="{begin}s" repeatCount="indefinite"/></circle>'
+        for begin in (0, 0.9)
     )
     body = (
-        f'<ellipse cx="{cx}" cy="300" rx="150" ry="14" fill="#000" fill-opacity=".5"/>'
-        f'<line x1="60" y1="300" x2="540" y2="300" stroke="{RULE}"/>'
-        + drone(cx, cy, 1.0, spin=False, highlight="power")
-        + ring
-        + callout(
-            560,
-            96,
-            px,
-            py,
-            "Press the power button",
-            "Software cannot start the takeoff: only this button does",
-        )
-        + f'<text x="568" y="190" class="mono" font-size="11" fill="{INK}">Then it climbs by itself</text>'
-        f'<text x="568" y="212" class="sans" font-size="12.5" fill="{MUTED}">pre-takeoff  →  taking off (about 2 s)  →  flying manual</text>'
-        f'<text x="568" y="232" class="sans" font-size="12.5" fill="{MUTED}">Your sticks unlock when the cockpit says FLYING MANUAL.</text>'
-        f'<text x="568" y="276" class="mono" font-size="11" fill="{RED}">Clear 2 m all around · nobody under it</text>'
+        '<ellipse cx="400" cy="352" rx="250" ry="16" fill="#000" fill-opacity=".5"/>'
+        + wire_still(view, highlight="power", weight=1.3)
+        + pulse
+        + f'<text x="400" y="408" text-anchor="middle" class="mono" font-size="25" font-weight="600" fill="{INK}">Press the power button</text>'
+        f'<text x="400" y="440" text-anchor="middle" class="sans" font-size="19" fill="{MUTED}">Only this button starts a takeoff. The drone then climbs by itself.</text>'
+        f'<text x="400" y="470" text-anchor="middle" class="mono" font-size="14" fill="{RED}">Clear 2 m all around · nobody under it</text>'
     )
-    return frame(1040, 350, "Takeoff · on the floor or on your flat palm, camera facing away", body)
+    return frame(800, 500, "Takeoff · floor or flat palm", body, label_size=15)
 
 
 def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
-    for name, svg in (
-        ("hero", hero()),
-        ("drone", anatomy()),
-        ("keys", keys()),
-        ("takeoff", button_press()),
-    ):
+    pictures = {"hero": hero(), "drone": anatomy(), "keys": keys(), "takeoff": button_press()}
+    for name, svg in pictures.items():
         (ASSETS / f"{name}.svg").write_text(svg + "\n", encoding="utf-8")
         print(f"docs/assets/{name}.svg  {len(svg) / 1024:.1f} KB")
 
