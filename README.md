@@ -45,7 +45,7 @@ cleaned up.
 You need [uv](https://docs.astral.sh/uv/) and `ffmpeg`.
 
 ```bash
-git clone https://github.com/rorosaga/hoverctl && cd hoverctl
+git clone https://github.com/Hackatoneros/hoverctl && cd hoverctl
 uv sync
 uv run hoverctl sim          # opens the cockpit on http://127.0.0.1:8090
 ```

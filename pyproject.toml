@@ -40,8 +40,8 @@ identify = ["opencv-contrib-python-headless>=4.10"]
 hoverctl = "hoverctl.cli:main"
 
 [project.urls]
-Repository = "https://github.com/rorosaga/hoverctl"
-Issues = "https://github.com/rorosaga/hoverctl/issues"
+Repository = "https://github.com/Hackatoneros/hoverctl"
+Issues = "https://github.com/Hackatoneros/hoverctl/issues"
 
 [build-system]
 requires = ["hatchling"]

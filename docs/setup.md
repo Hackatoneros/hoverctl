@@ -12,7 +12,7 @@ Try the simulator first: it needs none of this. `uv sync && uv run hoverctl sim`
 - Once: an **Android** phone with the Hover app and a USB cable, to read your phone id (step 2).
 
 ```bash
-git clone https://github.com/rorosaga/hoverctl && cd hoverctl
+git clone https://github.com/Hackatoneros/hoverctl && cd hoverctl
 uv sync                 # Python 3.11 and the two dependencies (bleak, numpy)
 cp .env.example .env    # your drone's settings go here; .env is never committed
 ```
